@@ -1,5 +1,6 @@
 import init, * as pq from './pkg/pq_wasm.js';
 import { RPC, MARKETS, LABELS } from './config.js';
+import { inventory } from './inventory.js';
 import { rpc, blockhash, b64decode, tokenAmount, ataAddress, createAtaIx, parseMarket, phoenixSwapIx, simulate, sendAndConfirm } from './chain.js';
 
 const $ = id => document.getElementById(id);
@@ -22,7 +23,7 @@ $('import').onclick = () => {
   const s = prompt('Paste a 32-byte ML-DSA seed (64 hex chars). This replaces the current wallet.');
   if (!s) return;
   try { pq.address(s.trim()); } catch (e) { return setMsg('Invalid seed: ' + e.message, 'bad'); }
-  localStorage.setItem(SEED_KEY, s.trim()); loadWallet(); bal = null; refresh();
+  localStorage.setItem(SEED_KEY, s.trim()); loadWallet(); bal = null; refresh().then(() => loadInventory());
 };
 $('faucet').onclick = async () => {
   setMsg('Requesting test tokens…');
@@ -30,7 +31,7 @@ $('faucet').onclick = async () => {
     const r = await (await fetch('/api/faucet', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: me }) })).json();
     if (!r.ok) return setMsg(r.err, 'bad');
     setMsg(link('Faucet sent tokens: ', r.sig), 'ok');
-    refresh();
+    refresh().then(() => loadInventory());
   } catch (e) { setMsg('Faucet unavailable: ' + e.message, 'bad'); }
 };
 
@@ -170,8 +171,49 @@ async function doSwap() {
     setMsg('Swap failed: ' + e.message, 'bad', e.logs);
     scheduleQuote();
   }
-  refresh();
+  refresh().then(() => loadInventory());
 }
+
+// ---------------------------------------------------------------- inventory (side panel)
+let invSeq = 0;
+async function loadInventory(rescan = true) {
+  const seq = ++invSeq;
+  $('invNote').textContent = rescan ? 'Scanning wallet history…' : '';
+  try {
+    const list = await inventory(pq, me, { rescan });
+    if (seq !== invSeq) return;
+    renderInventory(list);
+    $('invNote').textContent = `${list.length + 1} item${list.length ? 's' : ''} · found from on-chain history`;
+  } catch (e) { if (seq === invSeq) $('invNote').textContent = 'Inventory unavailable: ' + e.message; }
+}
+function slot({ icon, iconCls, symbol, sub, qty, title, onClick }) {
+  const li = document.createElement('li');
+  const b = document.createElement('button'); b.className = 'slot'; b.type = 'button'; b.title = title || '';
+  const ico = document.createElement('span'); ico.className = 'ico ' + (iconCls || ''); ico.textContent = icon;
+  const mid = document.createElement('span'); mid.className = 'nm';
+  const sy = document.createElement('b'); sy.textContent = symbol;
+  const sm = document.createElement('small'); sm.textContent = sub;
+  mid.append(sy, sm);
+  const q = document.createElement('span'); q.className = 'qty'; q.textContent = qty;
+  b.append(ico, mid, q); if (onClick) b.onclick = onClick; li.append(b); return li;
+}
+function renderInventory(list) {
+  const ul = $('inv'); ul.innerHTML = '';
+  ul.append(slot({ icon: 'SOL', iconCls: 'sol', symbol: 'SOL', sub: 'native · pays fees', qty: bal ? fromAtoms(bal.sol, 9) : '–' }));
+  for (const t of list) {
+    ul.append(slot({
+      icon: t.nft ? 'NFT' : t.symbol.replace(/[^A-Za-z0-9]/g, '').slice(0, 4) || '?',
+      iconCls: t.nft ? 'nft' : t.known ? '' : 'other',
+      symbol: t.symbol, sub: `${t.name} · ${t.mint.slice(0, 4)}…${t.mint.slice(-4)}`, qty: t.amount,
+      title: `Mint ${t.mint} (click to copy)`,
+      onClick: async () => {
+        try { await navigator.clipboard.writeText(t.mint); setMsg(`Copied ${t.symbol} mint: ${t.mint}`, 'ok'); }
+        catch { setMsg(`${t.symbol} mint: ${t.mint}`); }
+      },
+    }));
+  }
+}
+$('invRefresh').onclick = () => refresh().then(() => loadInventory());
 
 $('market').onchange = e => { mkt = markets.find(m => m.address === e.target.value); bal = null; refresh(); scheduleQuote(); };
 $('flip').onclick = () => { side = side === 'sell' ? 'buy' : 'sell'; $('amount').value = $('out').value; render(); scheduleQuote(); };
@@ -189,5 +231,5 @@ if (bgVideo && matchMedia('(prefers-reduced-motion: reduce)').matches) {
 
 await init();
 loadWallet();
-try { await loadMarkets(); await refresh(); resetQuote('Enter an amount'); }
+try { await loadMarkets(); await refresh(); resetQuote('Enter an amount'); loadInventory(); }
 catch (e) { setMsg('Could not reach edgenet: ' + e.message, 'bad'); }

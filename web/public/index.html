@@ -143,6 +143,31 @@
           border:2px dashed var(--line); border-left:6px solid var(--amber); }
   .note b { color:var(--amber); letter-spacing:.12em; }
 
+  /* ---------- layout: swap card + inventory side panel ---------- */
+  .stage { position:relative; z-index:2; display:flex; gap:30px; align-items:flex-start; justify-content:center; width:100%; }
+  .stage > .card { flex:0 1 440px; }
+  .inv { flex:0 0 300px; width:300px; outline-color:var(--pink); align-self:flex-start; }
+  h2 { margin:0; font:800 18px/1 var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--pink);
+       text-shadow:2px 2px 0 var(--green), 4px 4px 0 var(--ink); }
+  .slots { list-style:none; margin:0; padding:0; display:grid; gap:9px; }
+  .slot { width:100%; display:grid; grid-template-columns:44px minmax(0,1fr) auto; gap:10px; align-items:center; text-align:left;
+          font:13px/1.3 var(--mono); color:var(--text); cursor:pointer; padding:7px 9px 7px 7px;
+          background:var(--field); border:3px solid var(--ink); box-shadow:inset 0 0 0 1px var(--line), 3px 3px 0 var(--ink); }
+  .slot:hover { box-shadow:inset 0 0 0 2px var(--green), 3px 3px 0 var(--ink); }
+  .slot:active { transform:translate(3px,3px); box-shadow:inset 0 0 0 2px var(--green); }
+  .ico { width:44px; height:44px; display:grid; place-items:center; font:900 11px/1 var(--mono); letter-spacing:.02em;
+         color:var(--ink); background:var(--green); border:3px solid var(--ink); box-shadow:inset -3px -3px 0 rgba(0,0,0,.25), inset 3px 3px 0 rgba(255,255,255,.3); }
+  .ico.sol { background:var(--amber); } .ico.nft { background:var(--pink); } .ico.other { background:#7fd8ff; }
+  .nm { min-width:0; }
+  .nm b { display:block; letter-spacing:.08em; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .nm small { display:block; color:var(--dim); font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .qty { font-weight:800; color:var(--amber); text-align:right; text-shadow:1px 1px 0 var(--ink); max-width:110px; overflow:hidden; text-overflow:ellipsis; }
+  .invnote { margin-top:12px; font-size:10px; }
+  @media (max-width:860px) {
+    .stage { flex-direction:column; align-items:center; gap:24px; }
+    .stage > .card, .inv { flex:none; width:440px; max-width:100%; }
+  }
+
   /* ---------- phone ---------- */
   @media (max-width:560px) {
     :root { --frame:8px; --bar:22px; }
@@ -174,9 +199,10 @@
 <div class="bar top" aria-hidden="true"><span><b class="blink">&#9632;</b> Permissionless zone</span><span class="wide">No gatekeepers <span class="p">//</span> no masters</span></div>
 <div class="bar bot" aria-hidden="true"><span class="a">Testnet <span class="p">//</span> edgenet</span><span class="wide">Keys stay local</span></div>
 
+<div class="stage">
 <main class="card">
   <div class="head">
-    <h1>Phoenix<i>//</i>Swap</h1>
+    <h1>Phoenix<i>//</i> Quantum Swap</h1>
     <span class="tag">edgenet · ML-DSA-44</span>
   </div>
 
@@ -209,6 +235,16 @@
   <div class="msg" id="msg"></div>
   <div class="note"><b>TESTNET ONLY.</b> Your key is generated and kept in this browser; transactions are signed here with ML-DSA-44 (SIMD-0759 V2) and sent straight to edgenet. Tokens are mocks with no value.</div>
 </main>
+
+<aside class="card inv" aria-label="Wallet inventory">
+  <div class="head">
+    <h2>Inventory</h2>
+    <button class="link" id="invRefresh" type="button">refresh</button>
+  </div>
+  <ul class="slots" id="inv"></ul>
+  <div class="lbl invnote" id="invNote">Loading…</div>
+</aside>
+</div>
 <script type="module" src="./app.js"></script>
 </body>
 </html>
