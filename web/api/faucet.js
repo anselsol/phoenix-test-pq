@@ -28,7 +28,7 @@ export default async function handler(req, res) {
 
   const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
   const now = Date.now();
-  if (now - (lastByIp.get(ip) || 0) < IP_WINDOW_MS) return reply(res, 429, { ok: false, err: 'one request per 10 minutes per IP' });
+  if (now - (lastByIp.get(ip) || 0) < IP_WINDOW_MS) return reply(res, 429, { ok: false, err: 'The faucet is empty for now, try again later.' });
 
   const to = typeof req.body?.address === 'string' ? req.body.address.trim() : '';
   try { if (b58decode(to).length !== 32) throw 0; } catch { return reply(res, 400, { ok: false, err: 'invalid address' }); }

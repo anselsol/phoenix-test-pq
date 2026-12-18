@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 const root = new URL('../public/', import.meta.url).pathname;
 const { default: faucet } = await import('../api/faucet.js');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.css': 'text/css' };
 http.createServer(async (req, res) => {
   if (req.url.startsWith('/api/faucet')) {
     let body = ''; for await (const c of req) body += c;

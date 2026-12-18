@@ -28,7 +28,7 @@ $('faucet').onclick = async () => {
   setMsg('Requesting test tokens…');
   try {
     const r = await (await fetch('/api/faucet', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: me }) })).json();
-    if (!r.ok) return setMsg('Faucet: ' + r.err, 'bad');
+    if (!r.ok) return setMsg(r.err, 'bad');
     setMsg(link('Faucet sent tokens: ', r.sig), 'ok');
     refresh();
   } catch (e) { setMsg('Faucet unavailable: ' + e.message, 'bad'); }
@@ -179,6 +179,13 @@ $('amount').oninput = scheduleQuote;
 $('slip').oninput = updateMin;
 $('max').onclick = () => { if (mkt && bal) { $('amount').value = fromAtoms(side === 'sell' ? bal.base : bal.quote, inDec()); scheduleQuote(); } };
 $('go').onclick = doSwap;
+
+// Reduced motion: keep the still poster and don't fetch the background video at all.
+const bgVideo = document.querySelector('.scene video');
+if (bgVideo && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  bgVideo.removeAttribute('autoplay'); bgVideo.pause(); bgVideo.removeAttribute('src');
+  bgVideo.querySelector('source')?.remove(); bgVideo.load();
+}
 
 await init();
 loadWallet();
