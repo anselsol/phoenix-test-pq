@@ -1,0 +1,10 @@
+{
+  "name": "pq-phoenix-swap",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build:wasm": "./wasm/build.sh"
+  }
+}

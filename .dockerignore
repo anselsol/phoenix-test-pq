@@ -1,0 +1,6 @@
+target
+keys
+logs
+phoenix
+.git
+*.log

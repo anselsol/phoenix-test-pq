@@ -1,0 +1,45 @@
+# Phoenix tSOL/tUSDC on Solana edgenet: ML-DSA market maker + swap UI.
+#
+#   cp .env.example .env   # fill in
+#   docker compose up -d --build
+#
+# Key files on the host must be readable by uid 10001 (the container user):
+#   sudo chown 10001 keys/mm-seed.json keys/swap-seed.json && chmod 400 keys/*.json
+
+x-common: &common
+  build: .
+  image: pq-clob:latest
+  restart: unless-stopped
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  environment:
+    MARKET_AUTHORITY: ${MARKET_AUTHORITY}
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  mm:
+    <<: *common
+    command: ["mm"]
+    environment:
+      MARKET_AUTHORITY: ${MARKET_AUTHORITY}
+      MM_KEY_PATH: /app/keys/mm-seed.json
+    volumes:
+      - ./keys/mm-seed.json:/app/keys/mm-seed.json:ro
+
+  ui:
+    <<: *common
+    command: ["swap-ui", "--port", "8080"]
+    environment:
+      MARKET_AUTHORITY: ${MARKET_AUTHORITY}
+      SWAP_BIND: 0.0.0.0
+      SWAP_ALLOWED_HOSTS: ${SWAP_ALLOWED_HOSTS}
+      SWAP_KEY_PATH: /app/keys/swap-seed.json
+    volumes:
+      - ./keys/swap-seed.json:/app/keys/swap-seed.json:ro
+    ports:
+      # Defaults to the server's loopback only; set UI_PUBLISH=0.0.0.0:8080 (or put a
+      # reverse proxy in front) once you've decided how to gate a page that signs trades.
+      - "${UI_PUBLISH:-127.0.0.1:8080}:8080"

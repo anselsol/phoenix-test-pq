@@ -1,0 +1,28 @@
+[package]
+name = "pq-wasm"
+version = "0.1.0"
+edition = "2021"
+description = "ML-DSA-44 keys and SIMD-0759 V2 transaction signing for the browser"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[workspace]
+
+[dependencies]
+wasm-bindgen = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+getrandom = { version = "0.3", features = ["wasm_js"] }
+wincode = { version = "0.6.2", features = ["derive", "alloc"] }
+solana-address = { git = "https://github.com/blueshift-gg/solana-sdk", rev = "68650ae75301f169e060698457594c9339b1bb4f", features = ["curve25519", "decode", "sha2"] }
+solana-hash = { git = "https://github.com/blueshift-gg/solana-sdk", rev = "68650ae75301f169e060698457594c9339b1bb4f" }
+solana-instruction = { git = "https://github.com/blueshift-gg/solana-sdk", rev = "68650ae75301f169e060698457594c9339b1bb4f", features = ["std"] }
+solana-message = { git = "https://github.com/blueshift-gg/solana-sdk", rev = "68650ae75301f169e060698457594c9339b1bb4f", features = ["wincode", "blake3"] }
+solana-transaction = { git = "https://github.com/blueshift-gg/solana-sdk", rev = "68650ae75301f169e060698457594c9339b1bb4f", features = ["wincode", "blake3"] }
+solana-ml-dsa-keypair = { git = "https://github.com/blueshift-gg/solana-sdk", rev = "68650ae75301f169e060698457594c9339b1bb4f" }
+
+[profile.release]
+opt-level = "s"
+lto = true

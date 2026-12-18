@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phoenix Swap · edgenet</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --field:#20242d; --line:#2b303b; --text:#e8eaf0; --dim:#8a91a0; --accent:#ff7a45; --ok:#3ecf8e; --bad:#ff5c5c; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg); color:var(--text);
+         font:15px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .card { width:420px; max-width:94vw; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; }
+  h1 { font-size:18px; margin:0 0 2px; }
+  .sub { color:var(--dim); font-size:12px; margin-bottom:16px; word-break:break-all; }
+  select, input { width:100%; background:var(--field); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; }
+  .box { background:var(--field); border:1px solid var(--line); border-radius:12px; padding:12px; margin-top:10px; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .lbl { color:var(--dim); font-size:12px; }
+  .amt { border:none; background:transparent; padding:4px 0; font-size:26px; }
+  .amt:focus { outline:none; }
+  .tok { font-weight:600; padding:4px 10px; border-radius:8px; background:var(--line); white-space:nowrap; }
+  .flip { display:block; margin:-6px auto; position:relative; z-index:1; width:34px; height:34px; border-radius:10px; border:1px solid var(--line);
+          background:var(--card); color:var(--text); cursor:pointer; font-size:16px; }
+  .meta { margin-top:12px; font-size:13px; color:var(--dim); display:grid; gap:4px; }
+  .meta b { color:var(--text); font-weight:500; }
+  .slip { width:70px; padding:4px 8px; text-align:right; }
+  button.go { width:100%; margin-top:14px; padding:14px; border:none; border-radius:12px; background:var(--accent); color:#111; font:600 16px inherit; cursor:pointer; }
+  button.go:disabled { opacity:.45; cursor:not-allowed; }
+  .msg { margin-top:12px; font-size:13px; white-space:pre-wrap; word-break:break-word; }
+  .msg.ok { color:var(--ok); } .msg.bad { color:var(--bad); }
+  .msg a { color:inherit; }
+  details { margin-top:8px; font-size:11px; color:var(--dim); }
+  details pre { white-space:pre-wrap; max-height:200px; overflow:auto; }
+  .max { color:var(--accent); cursor:pointer; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Phoenix Swap <span class="lbl">edgenet · ML-DSA-44</span></h1>
+  <div class="sub" id="trader">loading…</div>
+
+  <select id="market"></select>
+
+  <div class="box">
+    <div class="row"><span class="lbl">You pay</span><span class="lbl">Balance: <span id="balIn">–</span> <span class="max" id="max">max</span></span></div>
+    <div class="row"><input class="amt" id="amount" inputmode="decimal" placeholder="0.0" autocomplete="off"><span class="tok" id="tokIn">–</span></div>
+  </div>
+  <button class="flip" id="flip" title="Flip direction">⇅</button>
+  <div class="box">
+    <div class="row"><span class="lbl">You receive (simulated)</span><span class="lbl">Balance: <span id="balOut">–</span></span></div>
+    <div class="row"><input class="amt" id="out" placeholder="0.0" readonly><span class="tok" id="tokOut">–</span></div>
+  </div>
+
+  <div class="meta">
+    <div class="row"><span>Price</span><b id="price">–</b></div>
+    <div class="row"><span>Minimum received</span><b id="minOut">–</b></div>
+    <div class="row"><span>Slippage %</span><input class="slip" id="slip" value="1"></div>
+    <div class="row"><span>Market status</span><b id="status">–</b></div>
+  </div>
+
+  <button class="go" id="go" disabled>Enter an amount</button>
+  <div class="msg" id="msg"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let info = null, mkt = null, side = 'sell', bal = null, lastQuote = null, quoteSeq = 0, timer = null;
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) } : {});
+  return r.json();
+}
+// Decimal string <-> integer atoms, with BigInt to avoid float rounding.
+function toAtoms(str, dec) {
+  str = (str || '').trim();
+  if (!/^\d*\.?\d*$/.test(str) || str === '' || str === '.') return null;
+  const [i, f = ''] = str.split('.');
+  if (f.length > dec) return null;
+  return BigInt(i || '0') * 10n ** BigInt(dec) + BigInt((f + '0'.repeat(dec)).slice(0, dec) || '0');
+}
+function fromAtoms(a, dec) {
+  a = BigInt(a); const p = 10n ** BigInt(dec);
+  const f = (a % p).toString().padStart(dec, '0').replace(/0+$/, '');
+  return (a / p).toString() + (f ? '.' + f : '');
+}
+const inDec  = () => side === 'sell' ? mkt.baseDecimals : mkt.quoteDecimals;
+const outDec = () => side === 'sell' ? mkt.quoteDecimals : mkt.baseDecimals;
+const inSym  = () => side === 'sell' ? mkt.baseSymbol : mkt.quoteSymbol;
+const outSym = () => side === 'sell' ? mkt.quoteSymbol : mkt.baseSymbol;
+const isSol  = m => m === 'So11111111111111111111111111111111111111112';
+
+function setMsg(text, cls = '', logs) {
+  $('msg').className = 'msg ' + cls;
+  $('msg').innerHTML = '';
+  $('msg').append(text);
+  if (logs && logs.length) {
+    const d = document.createElement('details'); d.innerHTML = '<summary>program logs</summary>';
+    const pre = document.createElement('pre'); pre.textContent = logs.join('\n'); d.append(pre); $('msg').append(d);
+  }
+}
+
+function inBalanceAtoms() {
+  if (!bal) return 0n;
+  const mint = side === 'sell' ? mkt.baseMint : mkt.quoteMint;
+  const tok = BigInt(side === 'sell' ? bal.base : bal.quote);
+  // Native SOL is wrapped on the fly; keep 0.05 SOL for fees and rent.
+  return isSol(mint) ? tok + (BigInt(bal.sol) > 50_000_000n ? BigInt(bal.sol) - 50_000_000n : 0n) : tok;
+}
+function renderSides() {
+  $('tokIn').textContent = inSym(); $('tokOut').textContent = outSym();
+  $('status').textContent = mkt.status;
+  if (bal) {
+    $('balIn').textContent = fromAtoms(inBalanceAtoms(), inDec());
+    const outMint = side === 'sell' ? mkt.quoteMint : mkt.baseMint;
+    let o = BigInt(side === 'sell' ? bal.quote : bal.base);
+    if (isSol(outMint)) o += BigInt(bal.sol);
+    $('balOut').textContent = fromAtoms(o, outDec());
+  }
+}
+async function loadBalances() {
+  const b = await api('/api/balances', { market: mkt.address });
+  if (b.ok === false) return setMsg(b.err, 'bad');
+  bal = b; renderSides();
+}
+
+function resetQuote(label) {
+  lastQuote = null; $('out').value = ''; $('price').textContent = '–'; $('minOut').textContent = '–';
+  $('go').disabled = true; $('go').textContent = label;
+}
+function scheduleQuote() {
+  clearTimeout(timer);
+  const atoms = toAtoms($('amount').value, inDec());
+  if (!atoms) return resetQuote('Enter an amount');
+  resetQuote('Quoting…');
+  timer = setTimeout(() => runQuote(atoms), 350);
+}
+async function runQuote(atoms) {
+  const seq = ++quoteSeq;
+  const q = await api('/api/quote', { market: mkt.address, side, amountIn: atoms.toString() });
+  if (seq !== quoteSeq) return;
+  if (!q.ok) {
+    const poor = (q.logs || []).some(l => l.includes('insufficient funds'));
+    resetQuote(poor ? `Insufficient ${inSym()}` : 'No route');
+    return setMsg(poor ? `Not enough ${inSym()} in ${info.trader.slice(0, 6)}…` : 'Quote failed: ' + JSON.stringify(q.err), poor ? '' : 'bad', q.logs);
+  }
+  setMsg('');
+  if (BigInt(q.out) === 0n) return resetQuote('No liquidity');
+  lastQuote = { atoms, out: BigInt(q.out), spent: BigInt(q.in) };
+  $('out').value = fromAtoms(q.out, outDec());
+  const inUnits = Number(q.in) / 10 ** inDec(), outUnits = Number(q.out) / 10 ** outDec();
+  const px = side === 'sell' ? outUnits / inUnits : inUnits / outUnits;  // quote per base
+  $('price').textContent = `${px.toPrecision(6)} ${mkt.quoteSymbol} / ${mkt.baseSymbol}`;
+  if (lastQuote.spent < atoms) setMsg(`Only ${fromAtoms(q.in, inDec())} ${inSym()} fills at current depth.`, '');
+  updateMin();
+  $('go').disabled = false; $('go').textContent = side === 'sell' ? `Sell ${inSym()}` : `Buy ${outSym()}`;
+}
+function minOutAtoms() {
+  const s = Math.min(Math.max(parseFloat($('slip').value) || 0, 0), 50);
+  return lastQuote.out * BigInt(Math.round((100 - s) * 100)) / 10000n;
+}
+function updateMin() { if (lastQuote) $('minOut').textContent = `${fromAtoms(minOutAtoms(), outDec())} ${outSym()}`; }
+
+async function doSwap() {
+  if (!lastQuote) return;
+  $('go').disabled = true; $('go').textContent = 'Signing & sending…'; setMsg('');
+  const r = await api('/api/swap', { market: mkt.address, side, amountIn: lastQuote.atoms.toString(), minOut: minOutAtoms().toString() });
+  if (r.ok) {
+    const url = `https://explorer.solana.com/tx/${r.sig}?cluster=custom&customUrl=${encodeURIComponent(info.rpc)}`;
+    const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.textContent = r.sig.slice(0, 20) + '…';
+    const span = document.createElement('span'); span.append(`Confirmed in slot ${r.slot}: `, a);
+    setMsg(span, 'ok');
+    $('amount').value = ''; resetQuote('Enter an amount');
+  } else {
+    setMsg(`Swap failed (${r.stage || 'error'}): ${typeof r.err === 'string' ? r.err : JSON.stringify(r.err)}`, 'bad', r.logs);
+    scheduleQuote();
+  }
+  loadBalances();
+}
+
+async function init() {
+  info = await api('/api/info');
+  if (info.ok === false) { $('trader').textContent = info.err; return; }
+  $('trader').textContent = `trader ${info.trader} · program ${info.program}`;
+  const sel = $('market'); sel.innerHTML = '';
+  if (!info.markets.length) {
+    sel.innerHTML = '<option>No Phoenix markets on edgenet yet</option>';
+    setMsg('Waiting for a market… reloading every 10s.'); return setTimeout(init, 10000);
+  }
+  for (const m of info.markets) {
+    const o = document.createElement('option'); o.value = m.address;
+    o.textContent = `${m.baseSymbol}/${m.quoteSymbol} · ${m.address.slice(0, 8)}… (${m.status})`; sel.append(o);
+  }
+  mkt = info.markets[0]; renderSides(); loadBalances();
+}
+
+$('market').onchange = e => { mkt = info.markets.find(m => m.address === e.target.value); bal = null; renderSides(); loadBalances(); scheduleQuote(); };
+$('flip').onclick = () => { side = side === 'sell' ? 'buy' : 'sell'; $('amount').value = $('out').value; renderSides(); scheduleQuote(); };
+$('amount').oninput = scheduleQuote;
+$('slip').oninput = updateMin;
+$('max').onclick = () => { if (mkt && bal) { $('amount').value = fromAtoms(inBalanceAtoms(), inDec()); scheduleQuote(); } };
+$('go').onclick = doSwap;
+init();
+</script>
+</body>
+</html>
